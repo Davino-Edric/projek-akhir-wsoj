@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+echo "Running pre-commit checks..."
+
+if ! git diff --cached --check; then
+    echo "Pre-commit failed: whitespace errors found." >&2
+    exit 1
+fi
+
+scripts/check-bash-syntax --staged
+
+echo "Pre-commit checks passed."

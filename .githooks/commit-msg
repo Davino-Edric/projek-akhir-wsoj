@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 || ! -f "$1" ]]; then
+    echo "Usage: commit-msg <commit-message-file>" >&2
+    exit 2
+fi
+
+SUBJECT="$(sed -n '1p' "$1")"
+
+# Preserve Git-generated merge and revert messages.
+case "$SUBJECT" in
+    Merge\ *|Revert\ \"*)
+        exit 0
+        ;;
+esac
+
+PATTERN='^(feat|fix|docs|refactor|test|chore|ci)(\([^()]+\))?!?: .+$'
+
+if [[ ! "$SUBJECT" =~ $PATTERN ]]; then
+    cat >&2 <<'EOF'
+Invalid commit message.
+
+Required format:
+    type(scope): description
+
+Allowed types:
+    feat, fix, docs, refactor, test, chore, ci
+
+Examples:
+    feat: add API ingestion
+    fix(csv): correct date formatting
+    docs: update development instructions
+    ci: configure GitHub Actions
+EOF
+    exit 1
+fi

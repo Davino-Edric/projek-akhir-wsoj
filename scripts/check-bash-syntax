@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    echo "Usage: $0 [--all|--staged]"
+}
+
+MODE="${1:---all}"
+
+if [[ $# -gt 1 ]]; then
+    usage >&2
+    exit 2
+fi
+
+case "$MODE" in
+    --all|--staged)
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+    echo "Error: not inside a Git repository." >&2
+    exit 2
+}
+
+cd "$REPO_ROOT"
+
+is_bash_script() {
+    local path="$1"
+    local first_line="$2"
+
+    case "$path" in
+        *.sh|*.bash)
+            return 0
+            ;;
+    esac
+
+    case "$first_line" in
+        '#!'*bash*)
+            return 0
+            ;;
+    esac
+
+    return 1
+}
+
+check_worktree_file() {
+    local path="$1"
+    local first_line=""
+
+    [[ -f "$path" ]] || return 0
+
+    IFS= read -r first_line < "$path" || true
+
+    is_bash_script "$path" "$first_line" || return 0
+
+    printf 'Checking: %s\n' "$path"
+    bash -n "$path"
+}
+
+check_staged_files() {
+    local failed=0
+    local checked=0
+    local path
+    local first_line
+    local tmp_file
+
+    tmp_file="$(mktemp)"
+
+    while IFS= read -r -d '' path; do
+        if ! git show ":$path" > "$tmp_file"; then
+            echo "Unable to read staged file: $path" >&2
+            failed=1
+            continue
+        fi
+
+        first_line="$(sed -n '1p' "$tmp_file")"
+
+        is_bash_script "$path" "$first_line" || continue
+
+        checked=$((checked + 1))
+        printf 'Checking staged Bash: %s\n' "$path"
+
+        if ! bash -n "$tmp_file"; then
+            echo "Syntax error in staged file: $path" >&2
+            failed=1
+        fi
+    done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+    rm -f "$tmp_file"
+
+    echo "Checked $checked staged Bash file(s)."
+
+    return "$failed"
+}
+
+check_all_files() {
+    local failed=0
+    local checked=0
+    local path
+
+    while IFS= read -r -d '' path; do
+        if is_bash_script "$path" "$(sed -n '1p' "$path" 2>/dev/null || true)"; then
+            checked=$((checked + 1))
+
+            if ! check_worktree_file "$path"; then
+                failed=1
+            fi
+        fi
+    done < <(git ls-files -z)
+
+    echo "Checked $checked Bash file(s)."
+
+    return "$failed"
+}
+
+case "$MODE" in
+    --all)
+        check_all_files
+        ;;
+    --staged)
+        check_staged_files
+        ;;
+esac
