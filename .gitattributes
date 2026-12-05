@@ -1,0 +1,6 @@
+# Keep text files consistent across Linux and Windows environments.
+* text=auto eol=lf
+
+# Preserve document and reference files as binary data.
+*.pdf binary
+*.docx binary
