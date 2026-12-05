@@ -9,7 +9,6 @@ REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 REQUIRED_FILES=(
     ".githooks/pre-commit"
     ".githooks/commit-msg"
-    ".githooks/post-merge"
     "scripts/check-bash-syntax"
     "scripts/setup-git-hooks"
 )
