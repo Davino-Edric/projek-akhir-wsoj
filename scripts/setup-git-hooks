@@ -23,10 +23,8 @@ done
 chmod +x \
     "$REPO_ROOT/.githooks/pre-commit" \
     "$REPO_ROOT/.githooks/commit-msg" \
-    "$REPO_ROOT/.githooks/post-merge" \
     "$REPO_ROOT/scripts/check-bash-syntax" \
-    "$REPO_ROOT/scripts/setup-git-hooks" \
-    "$REPO_ROOT/scripts/deploy"
+    "$REPO_ROOT/scripts/setup-git-hooks" 
 
 git -C "$REPO_ROOT" config --local \
     core.hooksPath ".githooks"
