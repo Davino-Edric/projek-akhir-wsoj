@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# post-merge - jalankan ulang pipeline setiap main diperbarui
+# Catatan: merge lewat web GitHub tidak menjalankan hook ini. Di server, jalankan
+# git pull sebagai user pipeline supaya hook ikut berjalan.
+set -uo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT" || exit 0
+
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+if [ "$BRANCH" != "main" ]; then
+  exit 0
+fi
+
+if [ -n "${WSOJ_SKIP_POST_MERGE:-}" ]; then
+  exit 0
+fi
+
+if [ ! -f scripts/sysadmin/run_pipeline.sh ]; then
+  echo "[ERROR] scripts/sysadmin/run_pipeline.sh tidak ada, deploy tidak menjalankan apa pun" >&2
+  exit 0
+fi
+
+echo "[POST-MERGE] main diperbarui, menjalankan pipeline..."
+if bash scripts/sysadmin/run_pipeline.sh; then
+  echo "[POST-MERGE] pipeline selesai"
+else
+  echo "[POST-MERGE] pipeline gagal, cek logs/pipeline.log" >&2
+fi
+
+# Merge sudah ter-commit sebelum hook ini jalan, jadi jangan gagalkan git.
+exit 0
