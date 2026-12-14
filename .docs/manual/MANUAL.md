@@ -171,6 +171,8 @@ Bagian scope boleh tidak ditulis. Tipe yang diterima:
 - `chore`: maintenance atau konfigurasi repo.
 - `ci`: konfigurasi continuous integration, kalau nanti memang ditambahkan.
 
+Tambahkan `!` sebelum `:` untuk menandai breaking change, misalnya `feat(api)!: hapus endpoint lama`.
+
 Contoh:
 
 ```text
@@ -196,7 +198,10 @@ Kalau hooks sudah aktif, Git menjalankan pemeriksaan berikut saat kamu memakai `
    - `git diff --cached --check` memeriksa whitespace yang bermasalah pada perubahan yang di-stage.
    - `scripts/check-bash-syntax --staged` memeriksa sintaks file Bash yang di-stage menggunakan `bash -n`.
 2. `.githooks/commit-msg` memeriksa baris pertama pesan commit yang akan dipakai.
-3. Kalau semua hook berhasil, Git bisa membuat commit. Kalau salah satu hook gagal, Git menolak commit dan menampilkan masalahnya.
+3. `.githooks/post-merge` berjalan setelah merge, bukan saat commit. Hook ini hanya memicu pipeline kalau branch yang aktif adalah `main`, dan tidak berjalan ketika pull request di-merge lewat website GitHub.
+4. Kalau semua hook berhasil, Git bisa membuat commit. Kalau salah satu hook gagal, Git menolak commit dan menampilkan masalahnya.
+
+Kalau `git pull` menghasilkan "Already up to date", hook tidak dipanggil karena tidak ada commit baru. Pipeline bisa dijalankan langsung dengan `bash scripts/sysadmin/run_pipeline.sh`.
 
 Pemeriksa sintaks Bash hanya membaca dan mem-parse script. Script yang diperiksa tidak dijalankan. Mode `--staged` membaca versi file yang ada di Git index, yaitu versi yang nantinya akan masuk ke commit.
 
@@ -247,7 +252,18 @@ Setelah pekerjaan fitur masuk ke `dev`, maintainer menentukan kapan hasil integr
 
 Jangan langsung menghapus branch atau mengubah shared history hanya karena pull request sudah di-merge. Pastikan dulu perubahan memang sudah ada di branch target yang benar.
 
-## 9. Mengatasi masalah umum
+## 9. Menandai versi rilis
+
+Setelah pull request dari `dev` ke `main` di-merge, buat tag versi di `main`:
+
+```bash
+git tag -a v1.0.0 -m "Rilis v1.0.0"
+git push origin v1.0.0
+```
+
+Tag menandai commit yang benar-benar dirilis, jadi dibuat setelah merge, bukan sebelumnya.
+
+## 10. Mengatasi masalah umum
 
 ### Hooks tidak berjalan
 
@@ -328,7 +344,7 @@ git diff --cached
 
 Jangan menjalankan `reset --hard`, `clean`, atau perintah restore hanya untuk menghilangkan peringatan. Amankan perubahan yang ada dan tentukan penanganannya dengan sengaja.
 
-## 10. Ringkasan perintah
+## 11. Ringkasan perintah
 
 ### Clone pertama kali
 

@@ -1,0 +1,5 @@
+# Output pipeline: data mentah, data bersih, log, dan dashboard tidak ikut di-commit.
+data/
+logs/
+web_output/
+backups/
