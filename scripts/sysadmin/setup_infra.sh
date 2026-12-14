@@ -1,23 +1,46 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Dokumentasi & reproduksi konfigurasi infrastruktur SysAdmin (Debian 13)
-# 1. User khusus pipeline (tanpa shell interaktif)
-id -u pipeline >/dev/null 2>&1 || sudo useradd -r -s /usr/sbin/nologin -d /opt/wsoj pipeline
+REPO_URL="${WSOJ_REPO_URL:-https://github.com/Davino-Edric/projek-akhir-wsoj.git}"
+TARGET_BRANCH="${WSOJ_BRANCH:-dev}"
+TARGET_DIR="/opt/wsoj"
 
-# 2. Direktori dan isolasi hak akses /opt/wsoj
-sudo mkdir -p /opt/wsoj/logs /opt/wsoj/web_output /opt/wsoj/scripts/sysadmin
-sudo chown -R pipeline:pipeline /opt/wsoj
-sudo chmod 750 /opt/wsoj
-sudo chmod 755 /opt/wsoj/web_output
-sudo chmod 640 /opt/wsoj/logs/pipeline.log 2>/dev/null || true
+# 1. User khusus pipeline (tanpa shell interaktif) + grup adm untuk baca log Apache
+if ! id -u pipeline >/dev/null 2>&1; then
+  sudo adduser --system --group --home /var/lib/pipeline --shell /usr/sbin/nologin pipeline
+fi
+sudo usermod -aG adm pipeline
 
-# 3. Crontab user pipeline (tiap 5 menit, umask 027, proteksi flock di dalam skrip)
+# 2. Direktori dan isolasi hak akses /opt/wsoj (751 agar www-data bisa traverse ke web_output)
+sudo install -d -o pipeline -g pipeline -m 751 "$TARGET_DIR"
+if [ ! -d "$TARGET_DIR/.git" ]; then
+  sudo -H -u pipeline sh -c "umask 027 && GIT_TERMINAL_PROMPT=0 git clone --branch \"$TARGET_BRANCH\" \"$REPO_URL\" \"$TARGET_DIR\""
+else
+  sudo -H -u pipeline git -C "$TARGET_DIR" fetch origin "$TARGET_BRANCH"
+  sudo -H -u pipeline git -C "$TARGET_DIR" checkout "$TARGET_BRANCH"
+  sudo -H -u pipeline git -C "$TARGET_DIR" reset --hard "origin/$TARGET_BRANCH"
+fi
+
+sudo install -d -o pipeline -g pipeline -m 750 "$TARGET_DIR/logs" "$TARGET_DIR/data"
+sudo install -d -o pipeline -g pipeline -m 755 "$TARGET_DIR/web_output"
+sudo chown -R pipeline:pipeline "$TARGET_DIR"
+sudo chmod 751 "$TARGET_DIR"
+sudo chmod 750 "$TARGET_DIR/logs" "$TARGET_DIR/data"
+sudo chmod 755 "$TARGET_DIR/web_output"
+sudo chmod 640 "$TARGET_DIR/logs/pipeline.log" "$TARGET_DIR/logs/cron.out" 2>/dev/null || true
+
+# 3. Crontab user pipeline (tiap 5 menit, umask 027, log ke cron.out, proteksi flock di skrip)
 CRON_LINE='*/5 * * * * umask 027; /opt/wsoj/scripts/sysadmin/run_pipeline.sh >> /opt/wsoj/logs/cron.out 2>&1'
-(sudo -u pipeline crontab -l 2>/dev/null | grep -v 'run_pipeline.sh' || true; printf 'MAILTO=""\n%s\n' "$CRON_LINE") | sudo -u pipeline crontab -
+EXISTING_CRON="$(sudo -u pipeline crontab -l 2>/dev/null | grep -v 'run_pipeline.sh' | grep -v '^MAILTO=' || true)"
+{
+  printf 'MAILTO=""\n'
+  [ -n "$EXISTING_CRON" ] && printf '%s\n' "$EXISTING_CRON"
+  printf '%s\n' "$CRON_LINE"
+} | sudo -u pipeline crontab -
 
 # 4. Konfigurasi Apache VirtualHost
 sudo cp config/apache/wsoj.conf /etc/apache2/sites-available/wsoj.conf
+sudo a2dissite 000-default >/dev/null 2>&1 || true
 sudo a2ensite wsoj.conf
 sudo apache2ctl configtest
 sudo systemctl reload apache2
