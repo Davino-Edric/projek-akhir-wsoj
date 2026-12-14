@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO_URL="${WSOJ_REPO_URL:-https://github.com/Davino-Edric/projek-akhir-wsoj.git}"
-TARGET_BRANCH="${WSOJ_BRANCH:-dev}"
+TARGET_BRANCH="${WSOJ_BRANCH:-main}"
 TARGET_DIR="/opt/wsoj"
 
 # 0. Pastikan paket dependensi sistem terpasang (apache2, jq, curl, netcat, rsync)
