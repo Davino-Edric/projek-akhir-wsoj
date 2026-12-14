@@ -5,6 +5,26 @@ REPO_URL="${WSOJ_REPO_URL:-https://github.com/Davino-Edric/projek-akhir-wsoj.git
 TARGET_BRANCH="${WSOJ_BRANCH:-dev}"
 TARGET_DIR="/opt/wsoj"
 
+# 0. Pastikan paket dependensi sistem terpasang (apache2, jq, curl, netcat, rsync)
+NC_PKG="netcat-openbsd"
+if ! apt-cache show "$NC_PKG" >/dev/null 2>&1; then
+  NC_PKG="netcat-traditional"
+fi
+
+MISSING_PKGS=()
+for cmd in apache2ctl jq curl nc rsync; do
+  case "$cmd" in
+    apache2ctl) dpkg -s apache2 >/dev/null 2>&1 || MISSING_PKGS+=("apache2") ;;
+    nc) command -v nc >/dev/null 2>&1 || MISSING_PKGS+=("$NC_PKG") ;;
+    *) command -v "$cmd" >/dev/null 2>&1 || MISSING_PKGS+=("$cmd") ;;
+  esac
+done
+
+if [ "${#MISSING_PKGS[@]}" -gt 0 ]; then
+  sudo apt-get update
+  sudo apt-get install -y "${MISSING_PKGS[@]}"
+fi
+
 # 1. User khusus pipeline (tanpa shell interaktif) + grup adm untuk baca log Apache
 if ! id -u pipeline >/dev/null 2>&1; then
   sudo adduser --system --group --home /var/lib/pipeline --shell /usr/sbin/nologin pipeline
@@ -20,6 +40,9 @@ else
   sudo -H -u pipeline git -C "$TARGET_DIR" checkout "$TARGET_BRANCH"
   sudo -H -u pipeline git -C "$TARGET_DIR" reset --hard "origin/$TARGET_BRANCH"
 fi
+
+# Pasang git hooks di dalam /opt/wsoj setelah blok clone/reset
+sudo -H -u pipeline bash -c 'cd /opt/wsoj && bash scripts/setup-git-hooks'
 
 sudo install -d -o pipeline -g pipeline -m 750 "$TARGET_DIR/logs" "$TARGET_DIR/data"
 sudo install -d -o pipeline -g pipeline -m 755 "$TARGET_DIR/web_output"
