@@ -171,6 +171,8 @@ Bagian scope boleh tidak ditulis. Tipe yang diterima:
 - `chore`: maintenance atau konfigurasi repo.
 - `ci`: konfigurasi continuous integration, kalau nanti memang ditambahkan.
 
+Tambahkan `!` sebelum `:` untuk menandai breaking change, misalnya `feat(api)!: hapus endpoint lama`.
+
 Contoh:
 
 ```text
