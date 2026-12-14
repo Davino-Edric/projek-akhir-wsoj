@@ -28,9 +28,24 @@ REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 
 cd "$REPO_ROOT"
 
+# Cleaned up on every exit path, including early aborts under set -e.
+TMP_STAGED_FILE=""
+TMP_FILE_LIST=""
+trap 'rm -f "$TMP_STAGED_FILE" "$TMP_FILE_LIST"' EXIT
+
 is_bash_script() {
     local path="$1"
     local first_line="$2"
+
+    # A shebang decides the interpreter; the extension is only a fallback.
+    case "$first_line" in
+        '#!'*)
+            case "$first_line" in
+                *bash*) return 0 ;;
+                *) return 1 ;;
+            esac
+            ;;
+    esac
 
     case "$path" in
         *.sh|*.bash)
@@ -38,12 +53,7 @@ is_bash_script() {
             ;;
     esac
 
-    case "$first_line" in
-        '#!'*bash*)
-            return 0
-            ;;
-    esac
-
+    # shortcut: bash with no shebang and no .sh/.bash suffix is not detected, add a shebang
     return 1
 }
 
@@ -66,55 +76,77 @@ check_staged_files() {
     local checked=0
     local path
     local first_line
-    local tmp_file
 
-    tmp_file="$(mktemp)"
+    TMP_STAGED_FILE="$(mktemp)"
+    TMP_FILE_LIST="$(mktemp)"
+
+    # List first, so a failing git diff cannot masquerade as "nothing staged".
+    if ! git diff --cached --name-only --diff-filter=ACMR -z > "$TMP_FILE_LIST"; then
+        echo "Error: unable to list staged files, git diff failed." >&2
+        return 1
+    fi
 
     while IFS= read -r -d '' path; do
-        if ! git show ":$path" > "$tmp_file"; then
+        if ! git show ":$path" > "$TMP_STAGED_FILE"; then
             echo "Unable to read staged file: $path" >&2
             failed=1
             continue
         fi
 
-        first_line="$(sed -n '1p' "$tmp_file")"
+        first_line="$(sed -n '1p' "$TMP_STAGED_FILE")"
 
         is_bash_script "$path" "$first_line" || continue
 
         checked=$((checked + 1))
         printf 'Checking staged Bash: %s\n' "$path"
 
-        if ! bash -n "$tmp_file"; then
+        if ! bash -n "$TMP_STAGED_FILE"; then
             echo "Syntax error in staged file: $path" >&2
             failed=1
         fi
-    done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+    done < "$TMP_FILE_LIST"
 
-    rm -f "$tmp_file"
-
-    echo "Checked $checked staged Bash file(s)."
-
-    return "$failed"
+    if [[ "$failed" -ne 0 ]]; then
+        echo "Checked $checked staged Bash file(s): FAILED" >&2
+        return 1
+    fi
+    echo "Checked $checked staged Bash file(s): OK"
 }
 
 check_all_files() {
     local failed=0
     local checked=0
+    local untracked=0
     local path
+
+    TMP_FILE_LIST="$(mktemp)"
+
+    if ! git ls-files -z > "$TMP_FILE_LIST"; then
+        echo "Error: unable to list tracked files, git ls-files failed." >&2
+        return 1
+    fi
 
     while IFS= read -r -d '' path; do
         if is_bash_script "$path" "$(sed -n '1p' "$path" 2>/dev/null || true)"; then
             checked=$((checked + 1))
 
             if ! check_worktree_file "$path"; then
+                echo "Syntax error: $path" >&2
                 failed=1
             fi
         fi
-    done < <(git ls-files -z)
+    done < "$TMP_FILE_LIST"
 
-    echo "Checked $checked Bash file(s)."
+    untracked="$(git ls-files --others --exclude-standard -- '*.sh' '*.bash' 2>/dev/null | wc -l)"
+    if [[ "$untracked" -gt 0 ]]; then
+        echo "Warning: $untracked untracked Bash file(s) not checked (git add first)." >&2
+    fi
 
-    return "$failed"
+    if [[ "$failed" -ne 0 ]]; then
+        echo "Checked $checked Bash file(s): FAILED" >&2
+        return 1
+    fi
+    echo "Checked $checked Bash file(s): OK"
 }
 
 case "$MODE" in
