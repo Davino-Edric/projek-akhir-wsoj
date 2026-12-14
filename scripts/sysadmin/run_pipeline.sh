@@ -68,7 +68,11 @@ if [ "$FAILED_STEP" = "-" ]; then
   run_step "transform" bash scripts/data_eng/transform_bmkg.sh || FAILED_STEP="transform"
 fi
 
-# [DEVOPS] Tempat menambah langkah monitoring/backup (log resource, rsync) bila perlu.
+# [DEVOPS] monitoring resource + backup data bersih
+# Tidak masuk FAILED_STEP: kegagalan monitoring/backup tidak boleh menggagalkan
+# pipeline utama yang datanya sudah berhasil diproses.
+bash scripts/devops/monitor.sh || log "WARN" "monitor gagal, lanjut"
+bash scripts/devops/backup.sh || log "WARN" "backup gagal, lanjut"
 
 if [ "$FAILED_STEP" = "-" ]; then
   write_status "SUCCESS" "-"
