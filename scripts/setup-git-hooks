@@ -9,6 +9,7 @@ REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 REQUIRED_FILES=(
     ".githooks/pre-commit"
     ".githooks/commit-msg"
+    ".githooks/post-merge"
     "scripts/check-bash-syntax"
     "scripts/setup-git-hooks"
 )
@@ -18,13 +19,8 @@ for file in "${REQUIRED_FILES[@]}"; do
         echo "Missing required file: $file" >&2
         exit 1
     fi
+    chmod +x "$REPO_ROOT/$file"
 done
-
-chmod +x \
-    "$REPO_ROOT/.githooks/pre-commit" \
-    "$REPO_ROOT/.githooks/commit-msg" \
-    "$REPO_ROOT/scripts/check-bash-syntax" \
-    "$REPO_ROOT/scripts/setup-git-hooks" 
 
 git -C "$REPO_ROOT" config --local \
     core.hooksPath ".githooks"
