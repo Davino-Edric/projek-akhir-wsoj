@@ -17,7 +17,7 @@ if [ -n "${WSOJ_SKIP_POST_MERGE:-}" ]; then
 fi
 
 if [ ! -f scripts/sysadmin/run_pipeline.sh ]; then
-  echo "[SKIP] scripts/sysadmin/run_pipeline.sh belum ada" >&2
+  echo "[ERROR] scripts/sysadmin/run_pipeline.sh tidak ada, deploy tidak menjalankan apa pun" >&2
   exit 0
 fi
 
